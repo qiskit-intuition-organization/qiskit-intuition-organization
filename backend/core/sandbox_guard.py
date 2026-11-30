@@ -299,7 +299,7 @@ def _install_seccomp() -> bool:
 
     table = _SECCOMP_TABLES.get(platform.machine())
     if table is None:
-        return False
+        raise OSError(f"no syscall table for machine {platform.machine()!r}")
 
     class SockFilter(ctypes.Structure):
         _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte),
@@ -314,8 +314,16 @@ def _install_seccomp() -> bool:
     libc = ctypes.CDLL(None, use_errno=True)
     pr_set_no_new_privs, pr_set_seccomp, seccomp_mode_filter = 38, 22, 2
     if libc.prctl(pr_set_no_new_privs, 1, 0, 0, 0) != 0:
-        return False
-    return libc.prctl(pr_set_seccomp, seccomp_mode_filter, ctypes.byref(fprog), 0, 0) == 0
+        error = ctypes.get_errno()
+        raise OSError(error, f"prctl(PR_SET_NO_NEW_PRIVS) failed: {os.strerror(error)}")
+    if libc.prctl(pr_set_seccomp, seccomp_mode_filter, ctypes.byref(fprog), 0, 0) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, f"prctl(PR_SET_SECCOMP) failed: {os.strerror(error)}")
+    return True
+
+
+# Why the kernel filter is not on, if it is not: reported to the server's log.
+SECCOMP_FAILURE = ""
 
 
 def lock_down_process() -> bool:
@@ -327,9 +335,11 @@ def lock_down_process() -> bool:
         module = sys.modules.get(module_name)
         if module is not None and hasattr(module, attribute):
             delattr(module, attribute)
+    global SECCOMP_FAILURE
     try:
         return _install_seccomp()
     except (OSError, AttributeError, ValueError) as error:  # pragma: no cover - host dependent
+        SECCOMP_FAILURE = f"{type(error).__name__}: {error}"
         print(f"sandbox: seccomp filter unavailable: {error}", file=sys.stderr)
         return False
 
