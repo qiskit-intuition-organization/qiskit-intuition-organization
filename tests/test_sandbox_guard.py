@@ -180,6 +180,42 @@ def test_seccomp_stops_programs_starting_even_without_the_audit_hook():
     assert child.stdout.strip() == "refused", child.stderr
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Landlock is Linux only")
+def test_landlock_keeps_files_out_of_reach_even_without_the_audit_hook(tmp_path):
+    # Simulates an escape that has switched the audit hook off: only the kernel is left.
+    work, other = tmp_path / "work", tmp_path / "other-learner"
+    work.mkdir()
+    other.mkdir()
+    (other / "result.json").write_text("someone else's output")
+    probe = (
+        "import os, sys\n"
+        "from backend.core import sandbox_guard\n"
+        "if not sandbox_guard.confine_files([os.getcwd()]):\n"
+        "    print('unavailable')\n"
+        "    sys.exit()\n"
+        "import email.mime.text, numpy.polynomial  # later imports from Python and packages still work\n"
+        "open('scratch.txt', 'w').write('ok')\n"
+        "print(open('scratch.txt').read())\n"
+        "for path in ('/etc/passwd', '/etc/hosts', sys.argv[1]):\n"
+        "    try:\n"
+        "        open(path).read()\n"
+        "        print('READ ' + path)\n"
+        "    except PermissionError:\n"
+        "        print('refused')\n"
+    )
+    env = {**os.environ, "PYTHONPATH": notebook_engine._PROJECT_ROOT}
+    child = subprocess.run([sys.executable, "-c", probe, str(other / "result.json")], capture_output=True,
+                           text=True, timeout=60, cwd=work, env=env)
+    if child.stdout.strip() == "unavailable":
+        pytest.skip("this kernel does not offer Landlock")
+    assert child.stdout.split() == ["ok", "refused", "refused", "refused"], child.stdout + child.stderr
+
+
+def test_landlock_is_a_no_op_off_linux(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert sandbox_guard.confine_files([str(tmp_path)]) is False
+
+
 def test_seccomp_program_refuses_exec_and_allows_everything_else():
     audit_arch, denied = sandbox_guard._SECCOMP_TABLES["x86_64"]
     program = sandbox_guard._seccomp_program(audit_arch, denied, x86=True)
