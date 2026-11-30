@@ -8,6 +8,8 @@ So the worker also gets:
 * ``lock_down_process``: on Linux a seccomp filter makes the kernel refuse to
   start any program, fork, or open a socket, and the unaudited process helpers
   are removed.
+* ``confine_files``: on Linux, Landlock rules make the kernel refuse files
+  outside the sandbox, which still holds if memory corruption kills the hook.
 * ``install``: a PEP 578 audit hook that sees every file open, spawn and socket
   the worker makes, whichever library asks. Python code cannot remove it.
 
@@ -329,6 +331,96 @@ def lock_down_process() -> bool:
         return _install_seccomp()
     except (OSError, AttributeError, ValueError) as error:  # pragma: no cover - host dependent
         print(f"sandbox: seccomp filter unavailable: {error}", file=sys.stderr)
+        return False
+
+
+# --- Kernel file confinement (Landlock) ------------------------------------------------
+
+# The audit hook lives in the worker's own memory, so code that gains raw memory
+# access can switch it off. Landlock rules live in the kernel and stay in force.
+# Shared libraries a later import may load, and the loader's index of them.
+SYSTEM_LIBRARY_DIRS = ("/lib", "/lib64", "/usr/lib", "/usr/lib64")
+SYSTEM_LIBRARY_FILES = ("/etc/ld.so.cache",)
+# Syscall numbers are the same on every architecture for these newer calls.
+_LANDLOCK_CREATE_RULESET, _LANDLOCK_ADD_RULE, _LANDLOCK_RESTRICT_SELF = 444, 445, 446
+_LANDLOCK_CREATE_RULESET_VERSION, _LANDLOCK_RULE_PATH_BENEATH = 1, 1
+_FS_EXECUTE, _FS_WRITE_FILE, _FS_READ_FILE, _FS_READ_DIR = 1, 2, 4, 8
+_FS_ALL_ABI1 = (1 << 13) - 1  # every file right Landlock ABI 1 knows
+_FS_REFER, _FS_TRUNCATE = 1 << 13, 1 << 14  # added in ABI 2 and 3
+
+
+def _landlock_rules(writable_dirs, readable_dirs, everything):
+    read_dirs = (*readable_dirs, *SAFE_SYSTEM_TREES, *SYSTEM_LIBRARY_DIRS)
+    read_files = (*SAFE_SYSTEM_FILES, *SYSTEM_LIBRARY_FILES)
+    return [
+        *[(path, everything) for path in writable_dirs],
+        *[(path, _FS_READ_FILE | _FS_READ_DIR) for path in read_dirs],
+        *[(path, _FS_READ_FILE) for path in read_files],
+        ("/dev/null", _FS_READ_FILE | _FS_WRITE_FILE),
+    ]
+
+
+def _install_landlock(writable_dirs, readable_dirs) -> bool:
+    import ctypes
+    import stat
+
+    class RulesetAttr(ctypes.Structure):
+        _fields_ = [("handled_access_fs", ctypes.c_uint64)]
+
+    class PathBeneathAttr(ctypes.Structure):
+        _pack_ = 1
+        _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    abi = libc.syscall(_LANDLOCK_CREATE_RULESET, None, ctypes.c_size_t(0),
+                       ctypes.c_uint32(_LANDLOCK_CREATE_RULESET_VERSION))
+    if abi < 1:
+        return False
+    everything = _FS_ALL_ABI1 | (_FS_REFER if abi >= 2 else 0) | (_FS_TRUNCATE if abi >= 3 else 0)
+    file_rights = _FS_EXECUTE | _FS_WRITE_FILE | _FS_READ_FILE | (_FS_TRUNCATE if abi >= 3 else 0)
+    attr = RulesetAttr(everything)
+    ruleset = libc.syscall(_LANDLOCK_CREATE_RULESET, ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr)),
+                           ctypes.c_uint32(0))
+    if ruleset < 0:
+        return False
+    try:
+        for path, access in _landlock_rules(writable_dirs, readable_dirs, everything):
+            try:
+                handle = os.open(path, os.O_PATH | os.O_CLOEXEC)
+            except OSError:
+                continue  # not on this host
+            try:
+                if not stat.S_ISDIR(os.fstat(handle).st_mode):
+                    access &= file_rights
+                rule = PathBeneathAttr(access, handle)
+                if libc.syscall(_LANDLOCK_ADD_RULE, ruleset, _LANDLOCK_RULE_PATH_BENEATH, ctypes.byref(rule), 0):
+                    return False
+            finally:
+                os.close(handle)
+        pr_set_no_new_privs = 38
+        if libc.prctl(pr_set_no_new_privs, 1, 0, 0, 0) != 0:
+            return False
+        return libc.syscall(_LANDLOCK_RESTRICT_SELF, ruleset, 0) == 0
+    finally:
+        os.close(ruleset)
+
+
+def confine_files(writable_dirs, readable_dirs=None) -> bool:
+    """Have the kernel refuse every file outside the sandbox (Linux 5.13+, Landlock).
+
+    The same folders as the audit hook: write only in ``writable_dirs``, read only
+    there, in Python's own folders and ``sys.path``, and in the safe system files.
+    Unlike the hook, this still holds if learner code corrupts memory.
+    Returns True when the kernel accepted the rules.
+    """
+    if not sys.platform.startswith("linux"):
+        return False
+    readable_dirs = default_readable_dirs() if readable_dirs is None else readable_dirs
+    try:
+        return _install_landlock(writable_dirs, readable_dirs)
+    except (OSError, AttributeError, ValueError) as error:  # pragma: no cover - host dependent
+        print(f"sandbox: Landlock unavailable: {error}", file=sys.stderr)
         return False
 
 

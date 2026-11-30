@@ -500,9 +500,10 @@ def _worker_main(result_path: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> 
     code_string = sys.stdin.read()
     try:
         _limit_memory(timeout)
-        # From here on the kernel refuses to start programs (Linux), and only the
-        # worker's own folder can be written.
+        # From here on the kernel refuses to start programs and to open files
+        # outside the sandbox (Linux), and only the worker's own folder can be written.
         sandbox_guard.lock_down_process()
+        sandbox_guard.confine_files([os.getcwd()])
         sandbox_guard.install([os.getcwd()])
         result = _run(code_string)
     except Exception:
