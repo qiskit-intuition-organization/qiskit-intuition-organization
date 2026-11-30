@@ -116,6 +116,9 @@ BLOCKED_ATTRS = {
     # attributes from names chosen at run time, out of reach of this check.
     "singledispatch", "singledispatchmethod", "update_wrapper", "wraps",
     "make_dataclass", "new_class",
+    # numpy.testing.measure() exec()s a string in the caller's namespace, which
+    # skips every check above; f2py compiles and loads native code.
+    "testing", "rundocs", "f2py", "distutils",
 }
 # Metaclasses (ABCMeta, NamedTupleMeta, ...) build classes from a dict of names
 # chosen at run time, like a three-argument type().
