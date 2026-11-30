@@ -43,6 +43,9 @@ so a Python security fix is applied by redeploying the backend project (after CI
 
 - Never commit secrets. Keys live only in Vercel environment variables.
 - Learner code runs in a guarded worker with a minimal environment (`backend/core/sandbox_guard.py`).
+- The code checks inside the worker cannot catch every way numpy can be pointed at raw memory, so on Linux
+  the kernel filter (seccomp) is the real boundary. After each backend deploy, run one lesson and check the
+  backend log for `sandbox kernel guard: seccomp=on`. If it says `off`, treat it as a Critical issue.
 - Feedback and account data are never shared outside the project.
 - The rate limits on the feedback form, sign-up and password reset trust the learner's address only from
   the web proxy, which proves itself with `FEEDBACK_PROXY_KEY`. Set the same random value on both Vercel projects and rotate it with the other secrets.
