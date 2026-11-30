@@ -24,7 +24,9 @@ import io
 import base64
 import binascii
 import json
+import logging
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -48,6 +50,8 @@ from backend.core import sandbox_guard
 
 sandbox_guard.make_process_undumpable()
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_TIMEOUT_SECONDS = 15
 MAX_OUTPUT_CHARS = 20_000
 MAX_FIGURES = 8
@@ -56,6 +60,11 @@ MAX_FIGURES = 8
 MAX_FIGURE_BYTES = 2 * 1024 ** 2
 MAX_TOTAL_FIGURE_BYTES = 6 * 1024 ** 2
 MAX_RESULT_BYTES = 12 * 1024 ** 2
+# The worker may write no single file larger than this (its result, or its own
+# stderr). The worker folder is deleted after every run.
+MAX_WORKER_FILE_BYTES = MAX_RESULT_BYTES + 4 * 1024 ** 2
+# How much of a crashed worker's stderr is shown.
+CRASH_DETAIL_CHARS = 2000
 # Extra memory a learner program may allocate beyond the interpreter's own
 # footprint. Stops one heavy program from exhausting a small shared host.
 MEMORY_HEADROOM_BYTES = 1024 ** 3
@@ -143,11 +152,15 @@ ALLOWED_METHOD_DUNDERS = ALLOWED_DUNDERS | {
     "__rsub__", "__mul__", "__rmul__", "__matmul__", "__rmatmul__", "__truediv__",
     "__rtruediv__", "__floordiv__", "__mod__", "__pow__", "__neg__", "__pos__",
     "__abs__", "__invert__", "__and__", "__or__", "__xor__", "__enter__", "__exit__",
-    "__post_init__",
+    "__post_init__", "__rfloordiv__", "__rmod__", "__rpow__", "__rand__", "__ror__",
+    "__rxor__", "__iadd__", "__isub__", "__imul__", "__imatmul__", "__itruediv__",
+    "__ifloordiv__", "__imod__", "__ipow__", "__iand__", "__ior__", "__ixor__",
+    "__round__", "__float__", "__int__", "__complex__",
 }
 # Dunder names inside string literals ("__main__" is the usual one).
 _DUNDER_IN_TEXT = re.compile(r"__\w+__")
-ALLOWED_TEXT_DUNDERS = ALLOWED_DUNDERS | {"__main__", "__sandbox__"}
+# Text may mention any special method a learner may define, e.g. a docstring on __repr__.
+ALLOWED_TEXT_DUNDERS = ALLOWED_METHOD_DUNDERS | {"__main__", "__sandbox__"}
 
 BLOCKED_KEYWORDS = {"filename", "file", "fname"}
 
@@ -217,12 +230,43 @@ def _blocked_path(dotted: str) -> bool:
     return any(_blocked_name(part) for part in dotted.split("."))
 
 
+def _forbidden_dunder(dotted: str) -> bool:
+    """A dunder anywhere in a name or import path, other than the few learners read.
+
+    ``from numpy import __builtins__`` would hand over the real builtins.
+    """
+    return any(part.startswith("__") and part not in ALLOWED_DUNDERS for part in dotted.split("."))
+
+
 def _is_dunder(name) -> bool:
     return isinstance(name, str) and name.startswith("__") and name.endswith("__")
 
 
+_TYPE_PARAMS = tuple(getattr(ast, name) for name in ("TypeVar", "ParamSpec", "TypeVarTuple") if hasattr(ast, name))
+
+
+def _bound_names(node) -> list:
+    """Names a statement binds that the AST stores as plain strings, not Name nodes.
+
+    In a class body, binding ``__array_interface__`` this way (``case __x__:``,
+    ``import m as __x__``, ``except E as __x__``) makes it a special attribute.
+    """
+    if isinstance(node, (ast.MatchAs, ast.MatchStar, ast.ExceptHandler, *_TYPE_PARAMS)):
+        return [node.name]
+    if isinstance(node, ast.MatchMapping):
+        return [node.rest]
+    if isinstance(node, ast.alias):
+        return [node.asname or node.name]
+    if isinstance(node, (ast.Global, ast.Nonlocal)):
+        return node.names
+    return []
+
+
 def _definition_violation(node) -> str | None:
     """Names a learner defines, or reads through a pattern, rather than writes as an attribute."""
+    for name in _bound_names(node):
+        if name and _forbidden_dunder(name):
+            return f"Security Restriction: Name '{name}' is prohibited in the sandbox."
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         if _is_dunder(node.name) and node.name not in ALLOWED_METHOD_DUNDERS:
             return f"Security Restriction: Defining '{node.name}' is prohibited in the sandbox."
@@ -258,17 +302,17 @@ def validate_code_safety(code_string: str):
             for alias in node.names:
                 if alias.name.split(".")[0] not in ALLOWED_MODULES:
                     return f"Security Restriction: Importing '{alias.name}' is not available in the sandbox."
-                if _blocked_path(alias.name):
+                if _blocked_path(alias.name) or _forbidden_dunder(alias.name):
                     return f"Security Restriction: Importing '{alias.name}' is prohibited in the sandbox."
         elif isinstance(node, ast.ImportFrom):
             if node.level or not node.module or node.module.split(".")[0] not in ALLOWED_MODULES:
                 return f"Security Restriction: Importing from '{node.module}' is not available in the sandbox."
-            if _blocked_path(node.module):
+            if _blocked_path(node.module) or _forbidden_dunder(node.module):
                 return f"Security Restriction: Importing from '{node.module}' is prohibited in the sandbox."
             for alias in node.names:
                 if alias.name == "*":
                     return "Security Restriction: 'import *' is not available in the sandbox. Import the names you need."
-                if _blocked_name(alias.name):
+                if _blocked_name(alias.name) or _forbidden_dunder(alias.name):
                     return f"Security Restriction: Importing '{alias.name}' is prohibited in the sandbox."
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in BLOCKED_CALLS:
@@ -385,9 +429,16 @@ def _read_result(path: str) -> dict:
     what the learner could have printed anyway.
     """
     try:
-        if os.path.getsize(path) > MAX_RESULT_BYTES:
-            return _failure("The program's output was too large to return.")
-        with open(path, encoding="utf-8") as handle:
+        # The learner could swap the file for a FIFO (open would block forever) or a
+        # link to something else, so open it without following links or waiting,
+        # and accept only a regular file of bounded size.
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+        with open(fd, encoding="utf-8", closefd=True) as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                return _failure("The sandbox returned an unreadable result.")
+            if info.st_size > MAX_RESULT_BYTES:
+                return _failure("The program's output was too large to return.")
             data = json.load(handle)
         figures = data["figures"]
         valid = (
@@ -401,6 +452,7 @@ def _read_result(path: str) -> dict:
         )
         if not valid:
             return _failure("The sandbox returned an unreadable result.")
+        _note_kernel_guard(data.get("guard"))
         return {
             "success": data["success"],
             "stdout": _truncate(data["stdout"]),
@@ -410,6 +462,37 @@ def _read_result(path: str) -> dict:
         }
     except (OSError, ValueError, KeyError, TypeError, binascii.Error):
         return _failure("The sandbox returned an unreadable result.")
+
+
+# What the most recent worker reported about its kernel layers (Linux only).
+# Logged once per server process, never shown to learners.
+KERNEL_GUARD: dict = {}
+_GUARD_LOGGED = False
+
+
+def _note_kernel_guard(guard) -> None:
+    global KERNEL_GUARD, _GUARD_LOGGED
+    layers = ("seccomp", "landlock")
+    if not (isinstance(guard, dict) and all(isinstance(guard.get(layer), bool) for layer in layers)):
+        return
+    KERNEL_GUARD = {layer: guard[layer] for layer in layers}
+    if sys.platform.startswith("linux") and not _GUARD_LOGGED:
+        _GUARD_LOGGED = True
+        state = " ".join(f"{layer}={'on' if KERNEL_GUARD[layer] else 'off'}" for layer in layers)
+        logger.warning("sandbox kernel guard: %s", state)
+
+
+def _crash_detail(handle) -> str:
+    """The tail of the worker's stderr, read through this server's own descriptor.
+
+    Reading by name would follow whatever the learner put there (a FIFO, a link).
+    """
+    try:
+        end = handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, end - 4 * CRASH_DETAIL_CHARS))
+        return handle.read().decode("utf-8", "replace").strip()[-CRASH_DETAIL_CHARS:]
+    except OSError:
+        return ""
 
 
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -453,24 +536,30 @@ def _run_in_worker(code_string: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -
     with tempfile.TemporaryDirectory(prefix="qi-sandbox-") as workdir:
         env["TMPDIR"] = workdir
         result_path = os.path.join(workdir, "result.json")
-        try:
-            completed = subprocess.run(
-                [sys.executable, "-m", "backend.core.notebook_engine", result_path, str(timeout)],
-                input=code_string,
-                text=True,
-                capture_output=True,
-                timeout=timeout,
-                cwd=workdir,
-                env=env,
-            )
-        except subprocess.TimeoutExpired:
-            return _failure(
-                f"Timeout: execution exceeded {timeout:g} seconds and was stopped. "
-                "Check for infinite loops or reduce the number of shots/qubits."
-            )
-        if not os.path.exists(result_path):
-            detail = (completed.stderr or "").strip()[-2000:]
-            return _failure("The sandbox process exited unexpectedly (possibly out of memory).\n" + detail)
+        # Learner code can write to the worker's raw streams (a generator's finally
+        # runs after the sandbox restores them). Never read those into this process's
+        # memory: stdout is discarded and stderr goes to an unnamed temporary file,
+        # which RLIMIT_FSIZE caps at MAX_WORKER_FILE_BYTES.
+        with tempfile.TemporaryFile() as stderr_file:
+            try:
+                subprocess.run(
+                    [sys.executable, "-m", "backend.core.notebook_engine", result_path, str(timeout)],
+                    input=code_string,
+                    text=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=stderr_file,
+                    timeout=timeout,
+                    cwd=workdir,
+                    env=env,
+                )
+            except subprocess.TimeoutExpired:
+                return _failure(
+                    f"Timeout: execution exceeded {timeout:g} seconds and was stopped. "
+                    "Check for infinite loops or reduce the number of shots/qubits."
+                )
+            if not os.path.lexists(result_path):
+                detail = _crash_detail(stderr_file)
+                return _failure("The sandbox process exited unexpectedly (possibly out of memory).\n" + detail)
         return _read_result(result_path)
 
 
@@ -497,21 +586,27 @@ def _limit_memory(timeout: float) -> None:
         resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
     cpu = int(timeout) + 2
     resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_WORKER_FILE_BYTES, MAX_WORKER_FILE_BYTES))
 
 
 def _worker_main(result_path: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> None:
     code_string = sys.stdin.read()
+    seccomp = landlock = False
     try:
         _limit_memory(timeout)
         # From here on the kernel refuses to start programs and to open files
         # outside the sandbox (Linux), and only the worker's own folder can be written.
-        sandbox_guard.lock_down_process()
-        sandbox_guard.confine_files([os.getcwd()])
+        seccomp = sandbox_guard.lock_down_process()
+        landlock = sandbox_guard.confine_files([os.getcwd()])
         sandbox_guard.install([os.getcwd()])
         result = _run(code_string)
     except Exception:
         result = _failure(traceback.format_exc())
-    result = {**result, "figures": [base64.b64encode(png).decode("ascii") for png in result["figures"]]}
+    result = {
+        **result,
+        "figures": [base64.b64encode(png).decode("ascii") for png in result["figures"]],
+        "guard": {"seccomp": seccomp, "landlock": landlock},
+    }
     with open(result_path, "w", encoding="utf-8") as handle:
         json.dump(result, handle)
 

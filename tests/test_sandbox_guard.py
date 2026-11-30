@@ -412,6 +412,25 @@ def test_guard_refuses_path_objects_it_cannot_pin_down(tmp_path):
         # singledispatch evaluates string annotations, out of reach of this check.
         "import functools\n@functools.singledispatch\ndef g(x):\n    return x\n"
         "def f(x: 'random._os'):\n    pass\ng.register(f)",
+        # Round four (review of the 2026-11-24 fixes): names bound by a match
+        # capture, an import alias, an except clause or a global statement are
+        # plain strings in the AST, so a class body could bind __array_interface__.
+        "class R:\n    match property(lambda self: {}):\n        case __array_interface__:\n            pass",
+        "match [1, 2]:\n    case [*__array_interface__]:\n        pass",
+        "match {'a': 1}:\n    case {**__array_interface__}:\n        pass",
+        "class K:\n    from math import pi as __array_priority__",
+        "class K:\n    import math as __array_interface__",
+        "class K:\n    try:\n        raise ValueError(1)\n    except ValueError as __array_interface__:\n        pass",
+        "def f():\n    global __array_interface__",
+        "def f():\n    x = 1\n    def g():\n        nonlocal __x__\n",
+        "match np:\n    case object(testing=t):\n        pass",
+        "match np:\n    case object(f2py=f):\n        pass",
+        # A module's __builtins__ is the real builtins dict, with eval and __import__.
+        "from numpy import __builtins__ as b\nprint(b['ev' + 'al'])",
+        "from numpy import __builtins__\ndef f():\n    return eval('1')",
+        "class K:\n    from numpy import __getattr__",
+        "import numpy.__config__",
+        "from numpy.__config__ import show",
     ],
 )
 def test_known_escape_routes_are_blocked_before_running(code):
@@ -454,6 +473,30 @@ def test_ordinary_classes_and_type_checks_still_work():
     assert result["stdout"].split() == ["Qubit(q0)", "True", "int", "True", "ok"]
 
 
+def test_harmless_special_methods_and_text_about_them_are_allowed():
+    code = (
+        '"""Vectors: define __repr__ and __add__ to control printing and +."""\n'
+        "class V:\n"
+        "    def __init__(self, x):\n"
+        "        self.x = x\n"
+        "    def __iadd__(self, other):\n"
+        "        self.x += other\n"
+        "        return self\n"
+        "    def __rpow__(self, base):\n"
+        "        return base ** self.x\n"
+        "    def __float__(self):\n"
+        "        return float(self.x)\n"
+        "    def __round__(self, digits=0):\n"
+        "        return round(self.x, digits)\n"
+        "v = V(2)\n"
+        "v += 1\n"
+        "print(2 ** v, float(v), round(v), 'use __eq__ for ==')\n"
+    )
+    result = execute_notebook_code(code)
+    assert result["success"], result["error"]
+    assert result["stdout"].split() == ["8", "3.0", "3", "use", "__eq__", "for", "=="]
+
+
 def test_lesson_style_code_still_runs():
     code = (
         "from qiskit import QuantumCircuit, transpile\n"
@@ -483,3 +526,80 @@ def test_results_come_back_as_plain_json_not_pickle(tmp_path):
     good = {"success": True, "stdout": "hi", "stderr": "", "error": None, "figures": ["iVBORw0KGgo="]}
     forged.write_text(json.dumps(good))
     assert _read_result(str(forged)) == {**good, "figures": [b"\x89PNG\r\n\x1a\n"]}
+
+
+def test_a_flood_on_the_workers_own_output_streams_never_reaches_this_server(monkeypatch):
+    # A generator's finally block runs when it is collected, after the sandbox
+    # has put the real streams back, so learner code can write to the worker's
+    # raw stdout and stderr. Those must not be read into this server's memory.
+    seen = {}
+    real_run = subprocess.run
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(notebook_engine.subprocess, "run", spy)
+    code = (
+        "def loud():\n"
+        "    try:\n"
+        "        yield 1\n"
+        "    finally:\n"
+        "        for _ in range(40):\n"
+        "            print('x' * 1_000_000)\n"
+        "keep = loud()\n"
+        "next(keep)\n"
+        "print('ok')\n"
+    )
+    result = execute_notebook_code(code)
+    assert result["success"], result["error"]
+    assert result["stdout"].strip() == "ok"
+    assert "capture_output" not in seen
+    assert seen["stdout"] is subprocess.DEVNULL
+    assert hasattr(seen["stderr"], "fileno")  # a file on disk, not a pipe into memory
+
+
+def test_a_huge_crash_message_is_cut_to_its_tail(tmp_path):
+    with open(tmp_path / "stderr", "w+b") as handle:
+        handle.write(b"y" * 30_000_000 + b"\nMemoryError: the real reason")
+        detail = notebook_engine._crash_detail(handle)
+    assert len(detail) <= notebook_engine.CRASH_DETAIL_CHARS
+    assert detail.endswith("MemoryError: the real reason")
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs FIFOs")
+def test_a_result_file_swapped_for_a_fifo_or_link_is_refused_without_hanging(tmp_path):
+    fifo = tmp_path / "result.json"
+    os.mkfifo(fifo)
+    assert "unreadable" in _read_result(str(fifo))["error"]  # would block forever if opened plainly
+    real = tmp_path / "real.json"
+    real.write_text(json.dumps({"success": True, "stdout": "", "stderr": "", "error": None, "figures": []}))
+    link = tmp_path / "link.json"
+    link.symlink_to(real)
+    assert "unreadable" in _read_result(str(link))["error"]
+
+
+def test_the_worker_reports_which_kernel_layers_are_on():
+    notebook_engine.KERNEL_GUARD.clear()
+    assert execute_notebook_code("print(1)")["success"]
+    assert set(notebook_engine.KERNEL_GUARD) == {"seccomp", "landlock"}
+    if sys.platform.startswith("linux"):
+        assert notebook_engine.KERNEL_GUARD["seccomp"] is True
+    else:
+        assert notebook_engine.KERNEL_GUARD == {"seccomp": False, "landlock": False}
+
+
+def test_kernel_layer_status_is_logged_once_and_never_shown_to_learners(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(notebook_engine.sys, "platform", "linux")
+    monkeypatch.setattr(notebook_engine, "_GUARD_LOGGED", False)
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps({
+        "success": True, "stdout": "hi", "stderr": "", "error": None, "figures": [],
+        "guard": {"seccomp": False, "landlock": True},
+    }))
+    with caplog.at_level("WARNING", logger="backend.core.notebook_engine"):
+        first = _read_result(str(path))
+        _read_result(str(path))
+    assert "guard" not in first
+    messages = [r.getMessage() for r in caplog.records if "kernel guard" in r.getMessage()]
+    assert messages == ["sandbox kernel guard: seccomp=off landlock=on"]
