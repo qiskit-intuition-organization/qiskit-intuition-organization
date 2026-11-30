@@ -479,6 +479,9 @@ def _note_kernel_guard(guard) -> None:
     if sys.platform.startswith("linux") and not _GUARD_LOGGED:
         _GUARD_LOGGED = True
         state = " ".join(f"{layer}={'on' if KERNEL_GUARD[layer] else 'off'}" for layer in layers)
+        reason = guard.get("seccomp_reason")
+        if not KERNEL_GUARD["seccomp"] and isinstance(reason, str) and reason:
+            state += f" (seccomp: {' '.join(reason.split())[:200]})"
         logger.warning("sandbox kernel guard: %s", state)
 
 
@@ -605,7 +608,7 @@ def _worker_main(result_path: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> 
     result = {
         **result,
         "figures": [base64.b64encode(png).decode("ascii") for png in result["figures"]],
-        "guard": {"seccomp": seccomp, "landlock": landlock},
+        "guard": {"seccomp": seccomp, "landlock": landlock, "seccomp_reason": sandbox_guard.SECCOMP_FAILURE},
     }
     with open(result_path, "w", encoding="utf-8") as handle:
         json.dump(result, handle)

@@ -603,3 +603,26 @@ def test_kernel_layer_status_is_logged_once_and_never_shown_to_learners(tmp_path
     assert "guard" not in first
     messages = [r.getMessage() for r in caplog.records if "kernel guard" in r.getMessage()]
     assert messages == ["sandbox kernel guard: seccomp=off landlock=on"]
+
+
+def test_seccomp_says_why_it_could_not_install(monkeypatch):
+    import platform
+
+    monkeypatch.setattr(sandbox_guard.sys, "platform", "linux")
+    monkeypatch.setattr(platform, "machine", lambda: "riscv64")
+    with pytest.raises(OSError, match="riscv64"):
+        sandbox_guard._install_seccomp()
+
+
+def test_the_reason_seccomp_is_off_reaches_the_log_on_one_line(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(notebook_engine.sys, "platform", "linux")
+    monkeypatch.setattr(notebook_engine, "_GUARD_LOGGED", False)
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps({
+        "success": True, "stdout": "", "stderr": "", "error": None, "figures": [],
+        "guard": {"seccomp": False, "landlock": False, "seccomp_reason": "prctl failed:\nEPERM"},
+    }))
+    with caplog.at_level("WARNING", logger="backend.core.notebook_engine"):
+        _read_result(str(path))
+    messages = [r.getMessage() for r in caplog.records if "kernel guard" in r.getMessage()]
+    assert messages == ["sandbox kernel guard: seccomp=off landlock=off (seccomp: prctl failed: EPERM)"]
