@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/images/lesson-video.webp" alt="Lesson 11, Entanglement: the six lesson stages above a hand-drawn explainer video of two stick-figure dancers circled in gold, labelled 'belongs to the pair'." width="78%">
   &nbsp;
-  <img src="docs/images/lesson-phone.webp" alt="The same lesson on a phone, with the stage buttons wrapped and the vertical cut of the video." width="17%">
+  <img src="docs/images/lesson-phone.webp" alt="The same lesson on a phone, with the stage buttons wrapped above the explainer video." width="17%">
 </p>
 
 Most quantum courses open with linear algebra. This one opens with a 90-second hand-drawn video and a picture you can turn with a slider. You predict what will happen, test it in a circuit, and only then meet the math and the Qiskit code, one line at a time.
@@ -32,7 +32,7 @@ Every lesson walks through the same six stages.
 <table>
   <tr>
     <td width="50%"><img src="docs/images/experiment.webp" alt="The Experiment stage of Superposition: an H gate on q0, both outcomes at 50 percent, and the qubit's arrow lying on the equator."></td>
-    <td width="50%"><img src="docs/images/code-walkthrough.webp" alt="The Code it stage of What is a qubit: each line of Qiskit with a one-line explanation, a small globe showing the arrow at the north pole, and odds bars showing 100 percent for 0."></td>
+    <td width="50%"><img src="docs/images/code-walkthrough.webp" alt="The Code it stage of What is a qubit: each line of Qiskit with a one-line explanation and a small globe showing the arrow at the north pole."></td>
   </tr>
   <tr>
     <td align="center"><b>Experiment:</b> gates move the arrow and the odds</td>
