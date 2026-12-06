@@ -2,7 +2,7 @@
 
 **Learn quantum computing and Qiskit from zero: picture first, math second, code third.**
 
-**▶ [Open the course](https://qiskit-intuition-organization-phi.vercel.app)** · free · no sign-up needed · laptop, tablet or phone
+**▶ [Open the course](https://learn.thequantumeconomy.com)** · free · no sign-up needed · laptop, tablet or phone
 
 <p align="center">
   <img src="docs/images/lesson-video.webp" alt="Lesson 11, Entanglement: the six lesson stages above a hand-drawn explainer video of two stick-figure dancers circled in gold, labelled 'belongs to the pair'." width="78%">
