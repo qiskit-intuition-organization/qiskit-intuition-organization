@@ -440,6 +440,14 @@ def _read_result(path: str) -> dict:
             if info.st_size > MAX_RESULT_BYTES:
                 return _failure("The program's output was too large to return.")
             data = json.load(handle)
+        return _result_from_data(data)
+    except (OSError, ValueError):
+        return _failure("The sandbox returned an unreadable result.")
+
+
+def _result_from_data(data) -> dict:
+    """Check a worker result's shape, wherever it ran, and turn figures back into bytes."""
+    try:
         figures = data["figures"]
         valid = (
             isinstance(data["success"], bool)
@@ -460,7 +468,7 @@ def _read_result(path: str) -> dict:
             "error": None if data["error"] is None else _truncate(data["error"]),
             "figures": [base64.b64decode(figure, validate=True) for figure in figures],
         }
-    except (OSError, ValueError, KeyError, TypeError, binascii.Error):
+    except (ValueError, KeyError, TypeError, binascii.Error):
         return _failure("The sandbox returned an unreadable result.")
 
 
@@ -530,7 +538,20 @@ def execute_notebook_code(code_string, timeout: float = DEFAULT_TIMEOUT_SECONDS)
     security_violation = validate_code_safety(code_string)
     if security_violation:
         return _failure(security_violation)
+    from backend.core import vercel_sandbox
+
+    if vercel_sandbox.configured():  # on Vercel: a separate microVM per run
+        return vercel_sandbox.run(code_string, timeout)
+    if os.environ.get("VERCEL"):  # Vercel refuses the kernel filter: never run it here
+        return vercel_sandbox.missing_snapshot()
     return _run_in_worker(code_string, timeout)
+
+
+def _timeout_failure(timeout: float) -> dict:
+    return _failure(
+        f"Timeout: execution exceeded {timeout:g} seconds and was stopped. "
+        "Check for infinite loops or reduce the number of shots/qubits."
+    )
 
 
 def _run_in_worker(code_string: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> dict:
@@ -556,10 +577,7 @@ def _run_in_worker(code_string: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -
                     env=env,
                 )
             except subprocess.TimeoutExpired:
-                return _failure(
-                    f"Timeout: execution exceeded {timeout:g} seconds and was stopped. "
-                    "Check for infinite loops or reduce the number of shots/qubits."
-                )
+                return _timeout_failure(timeout)
             if not os.path.lexists(result_path):
                 detail = _crash_detail(stderr_file)
                 return _failure("The sandbox process exited unexpectedly (possibly out of memory).\n" + detail)

@@ -1,20 +1,23 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 import base64
 from ..core.notebook_engine import execute_notebook_code
+from ..core.vercel_sandbox import request_headers
 
 router = APIRouter()
 
 class ExecuteRequest(BaseModel):
     code: str
 
+# A plain function: FastAPI runs it in a worker thread, so a run never blocks other requests.
 @router.post("/execute")
-async def execute(req: ExecuteRequest):
+def execute(req: ExecuteRequest, request: Request):
     try:
-        result = execute_notebook_code(req.code)
-        
+        with request_headers(request.headers):  # the sandbox SDK signs in with this request
+            result = execute_notebook_code(req.code)
+
         figures_b64 = [base64.b64encode(png).decode("ascii") for png in result.get("figures", [])]
-                
+
         return {
             "success": result.get("success", False),
             "stdout": result.get("stdout", ""),

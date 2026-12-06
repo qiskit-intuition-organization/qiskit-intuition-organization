@@ -42,10 +42,17 @@ so a Python security fix is applied by redeploying the backend project (after CI
 ## Rules
 
 - Never commit secrets. Keys live only in Vercel environment variables.
-- Learner code runs in a guarded worker with a minimal environment (`backend/core/sandbox_guard.py`).
-- The code checks inside the worker cannot catch every way numpy can be pointed at raw memory, so on Linux
-  the kernel filter (seccomp) is the real boundary. After each backend deploy, run one lesson and check the
-  backend log for `sandbox kernel guard: seccomp=on`. If it says `off`, treat it as a Critical issue.
+- On Vercel, learner code runs in a **Vercel Sandbox**: a separate microVM per run, created from a snapshot,
+  with no network access, destroyed afterwards (`backend/core/vercel_sandbox.py`). Vercel's function runtime
+  refuses the kernel filter (seccomp), so learner code must never run on the backend itself there: if the
+  sandbox is unavailable, learners get a "try again" message instead. Inside the microVM the usual guarded
+  worker runs (`backend/core/sandbox_guard.py`) and its kernel filter works.
+- `QI_SANDBOX_SNAPSHOT` on the backend project (Production) names the snapshot. Rebuild it with
+  `scripts/build_sandbox_snapshot.py` when numpy, Qiskit, Aer or matplotlib change, set the new id, redeploy.
+  Snapshots never expire. Hobby limits: 10 sandboxes at once, 5,000 a month, 5 active CPU hours a month;
+  at the limit creation pauses (no charge) and learners see "unavailable".
+- After each backend deploy, run one lesson and check the backend log for
+  `sandbox kernel guard: seccomp=on` (reported from inside the sandbox). `off`, or no sandbox in use, is Critical.
 - Feedback and account data are never shared outside the project.
 - The rate limits on the feedback form, sign-up and password reset trust the learner's address only from
   the web proxy, which proves itself with `FEEDBACK_PROXY_KEY`. Set the same random value on both Vercel projects and rotate it with the other secrets.
