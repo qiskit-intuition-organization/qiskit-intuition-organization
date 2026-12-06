@@ -124,7 +124,7 @@ function Interference({ widget }: { widget: Widget }) {
       <div className="widget-grid">
         <figure className="bloch">
           <Phasors phase={phi * PI} />
-          <figcaption>Grey: path 1 · gold: path 2, added on · dashed blue: the total</figcaption>
+          <figcaption>Grey: path 1 · green: path 2, added on · dashed blue: the total</figcaption>
         </figure>
         <div>
           <ProbabilityBars probabilities={[p0, 1 - p0]} />
