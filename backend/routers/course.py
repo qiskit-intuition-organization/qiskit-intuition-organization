@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from backend.core.course_content import course_content, find_lesson
 from backend.core.exercise_checker import check_code_task
 from backend.core.vercel_sandbox import request_headers
+from backend.routers.execute import limit_runs
 from backend.core.explanation_review import review_explanation
 from backend.routers.certificate import record_pass
 
@@ -44,6 +45,7 @@ def require_lesson(lesson_id: str) -> dict:
 
 @router.post("/exercise")
 def check_exercise(req: ExerciseRequest, request: Request):
+    limit_runs(request)
     lesson = require_lesson(req.lesson_id)
     if not lesson.get("code_task"):
         raise HTTPException(status_code=404, detail="Exercise not found")

@@ -51,6 +51,9 @@ so a Python security fix is applied by redeploying the backend project (after CI
   `scripts/build_sandbox_snapshot.py` when numpy, Qiskit, Aer or matplotlib change, set the new id, redeploy.
   Snapshots never expire. Hobby limits: 10 sandboxes at once, 5,000 a month, 5 active CPU hours a month;
   at the limit creation pauses (no charge) and learners see "unavailable".
+- While runs use the sandbox, each learner may run code (playground and exercise checks together) 60 times
+  every 15 minutes, and callers that skip the web proxy share 100. The SDK signs in only with a Vercel OIDC
+  token that verifies for this project and team; a client-sent token header is never passed on unchecked.
 - After each backend deploy, run one lesson and check the backend log for
   `sandbox kernel guard: seccomp=on` (reported from inside the sandbox). `off`, or no sandbox in use, is Critical.
 - Feedback and account data are never shared outside the project.

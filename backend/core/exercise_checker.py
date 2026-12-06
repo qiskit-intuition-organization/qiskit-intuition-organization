@@ -8,11 +8,11 @@ circuit's exact state and operation counts, which are then compared.
 from __future__ import annotations
 
 import json
-from functools import lru_cache
 
 import numpy as np
 
 from backend.core.notebook_engine import execute_notebook_code
+from backend.core.vercel_sandbox import BUSY, UNAVAILABLE
 
 MARKER = "<<QI-CHECK>>"
 
@@ -54,9 +54,19 @@ def run_and_inspect(code: str) -> dict:
     return {"ok": True, "amps": amps, "ops": payload["ops"], "stdout": strip_check_output(stdout), "error": None}
 
 
-@lru_cache(maxsize=64)
+# Reference runs that succeeded. A failure is never kept: a busy or unavailable
+# sandbox says nothing about the solution, and would otherwise break the lesson.
+_REFERENCES: dict[str, dict] = {}
+MAX_REFERENCES = 64
+
+
 def _reference(solution: str) -> dict:
-    return run_and_inspect(solution)
+    found = _REFERENCES.get(solution)
+    if found is None:
+        found = run_and_inspect(solution)
+        if found["ok"] and len(_REFERENCES) < MAX_REFERENCES:
+            _REFERENCES[solution] = found
+    return found
 
 
 def _probabilities(amps: np.ndarray) -> np.ndarray:
@@ -76,7 +86,8 @@ def check_code_task(code: str, task: dict) -> dict:
 
     reference = _reference(task["solution"])
     if not reference["ok"]:
-        return {"passed": False, "message": "The reference solution failed to run.", "stdout": learner["stdout"]}
+        message = reference["error"] if reference["error"] in (BUSY, UNAVAILABLE) else "The reference solution failed to run."
+        return {"passed": False, "message": message, "stdout": learner["stdout"]}
 
     if learner["amps"].shape != reference["amps"].shape:
         want = int(np.log2(len(reference["amps"])))

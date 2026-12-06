@@ -31,6 +31,8 @@ const learnerAddressRoutes = new Set([
   "feedback",
   "auth/signup",
   "auth/reset-password",
+  "execute",
+  "course/exercise",
 ]);
 // Public certificate lookups; the backend decides whether the ID exists.
 const certificateLookup = /^certificate\/verify\/[A-Za-z0-9-]{1,40}$/;

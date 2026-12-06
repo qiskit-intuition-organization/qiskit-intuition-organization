@@ -58,7 +58,8 @@ MAX_FIGURES = 8
 # Byte caps on returned images and on the worker's whole result file, so one
 # program cannot push hundreds of megabytes through the shared backend.
 MAX_FIGURE_BYTES = 2 * 1024 ** 2
-MAX_TOTAL_FIGURE_BYTES = 6 * 1024 ** 2
+# Base64 makes these a third larger, and Vercel refuses responses over 4.5 MB.
+MAX_TOTAL_FIGURE_BYTES = 3 * 1024 ** 2
 MAX_RESULT_BYTES = 12 * 1024 ** 2
 # The worker may write no single file larger than this (its result, or its own
 # stderr). The worker folder is deleted after every run.
