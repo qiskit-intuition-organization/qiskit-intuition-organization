@@ -521,7 +521,7 @@ export default function scene(k) {
       `<g id="b-midout">${seg(...MIDOUT[0])}${seg(...MIDOUT[1])}</g>` +
       Object.entries(OUT2).map(([kk, [a, b]]) => `<g id="b-o${kk}">${seg(a, b)}</g>`).join("") +
       `<g id="b-end0">${node(...END[0])}</g><g id="b-end1">${node(...END[1])}</g>` +
-      `<g id="b-e0fill">${r.circle(END[0][0], END[0][1], NODE_D - 8, pen({ stroke: "none", fill: "rgba(217,180,99,0.28)", fillStyle: "solid" }))}${r.circle(END[0][0], END[0][1], NODE_D, goldPen({ strokeWidth: 3.6 }))}</g>` +
+      `<g id="b-e0fill">${r.circle(END[0][0], END[0][1], NODE_D - 8, pen({ stroke: "none", fill: "rgba(0,255,110,0.28)", fillStyle: "solid" }))}${r.circle(END[0][0], END[0][1], NODE_D, goldPen({ strokeWidth: 3.6 }))}</g>` +
       `<g id="b-hl01">${hl([IN1, MIDOUT[0], OUT2["01"]])}</g><g id="b-hl11">${hl([IN1b, MIDOUT[1], OUT2["11"]])}</g>` +
       `<g id="b-hl00">${hl([IN1, MIDOUT[0], OUT2["00"]])}</g><g id="b-hl10">${hl([IN1b, MIDOUT[1], OUT2["10"]])}</g>` +
       mbar("b-m1") + mbar("b-m2", true) + mbar("b-m3") + mbar("b-m4")

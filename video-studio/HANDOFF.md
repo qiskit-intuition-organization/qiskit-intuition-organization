@@ -13,7 +13,7 @@ Lesson 6 (Rotations) is the approved pilot; all the others follow its style.
   `DEFAULT_VOICE` there re-voices everything.
 - **Script:** fluent, continuous and humane, like teaching a complete beginner, with no pauses.
   Captions, script and voice must match word for word.
-- **Look:** hand-drawn rough.js: #e8e8e8 ink and gold #d9b463 on #17191c, Caveat labels and TASA
+- **Look:** hand-drawn rough.js: #e8e8e8 ink and The Quantum Economy green #00ff6e (was gold #d9b463 until 2026-12-09) on #17191c, Caveat labels and TASA
   Orbiter titles.
 - **Punctuation:** no em dashes anywhere.
 - **Hosting (2026-11-09): free, on our own Vercel site.** No YouTube and nothing paid.
@@ -43,13 +43,25 @@ Lesson 6 (Rotations) is the approved pilot; all the others follow its style.
 - Don't touch the rest of the repository. The app's design work on `main` belongs to someone else.
   Keep everything in `video-studio/` on this branch, and don't merge to `main` unless he asks.
 
-## Status (updated 2026-11-11)
+## Status (updated 2026-12-09)
 | Lessons | State | Next step |
 |---|---|---|
 | 01 to 05, 07 | Done: script reviewed, built, visual QA passed, rendered (78 to 90 s). Dhruv watched them and approved. On the live site since 2026-11-09 | None |
 | 06 | Done (pilot). Source in `pilot/`, MP4s on Dhruv's Mac in `~/Downloads/Qiskit Intuition - video pilot/Videos/`. On the live site since 2026-11-09 | None |
 | 08 to 17 | Done: script reviewed, built, visual QA passed, rendered (84 to 90 s), 2026-11-09. On the live site since 2026-11-09 | None |
 | 18 to 22 | Done: script reviewed, built, visual QA passed, rendered (83 to 90 s). On the live site since 2026-11-11 | None. All 22 lessons have a video. Check the weekly limit too before any new batch: a lesson costs about 20% of the 5-hour window and about 4% of the weekly limit |
+
+**Green recolour (started 2026-12-09).** The course site moved to The Quantum Economy's green, so
+`GOLD` in `kit/kit.mjs` is now `#00ff6e` (the name stays so scenes need no edits). Three scenes had the
+gold hard-coded as `rgba(217,180,99,…)`; they now use `rgba(0,255,110,…)`. A recolour needs no new
+voice or script: `node kit/build.mjs lessons/NN-id`, then `node kit/render.mjs lessons/NN-id` (about
+1.5 min per lesson for both cuts), then export to the site as below. The analogy-card sketch on the site
+(`web/public/sketches/NN-id.webp`) is recoloured from the old one, gold share swapped for green.
+| Lessons | Green state |
+|---|---|
+| 01 to 04 | Rebuilt, rendered and on the site (PR #66) |
+| 05, 07 to 22 | Still gold: rebuild, render, export, recolour the sketch |
+| 06 (pilot) | Still gold: its own generator in `pilot/tools/build.mjs` has the gold hard-coded; its renders live only on Dhruv's Mac |
 
 - Renders of 01 to 05 and 07 are on Dhruv's Mac in `video-studio/Videos/16x9` and
   `Videos/Phone 9x16` (git-ignored). `node kit/render.mjs lessons/NN-id` remakes them.

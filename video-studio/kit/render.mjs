@@ -19,7 +19,10 @@ for (const [dir, sub, file] of [
 ]) {
   const proj = join(lessonDir, dir);
   const out = join(proj, "renders", file);
-  const res = spawnSync("npx", ["hyperframes", "render", "-q", "delivery", "-o", out], { cwd: proj, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  // The phone project links to the wide project's compositions; HyperFrames 0.10+ only renders
+  // files outside the project when asked to.
+  const extra = dir === "project-phone" ? ["--include-outside-files"] : [];
+  const res = spawnSync("npx", ["hyperframes", "render", "-q", "delivery", ...extra, "-o", out], { cwd: proj, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   if (res.status !== 0) throw new Error(`render failed (${dir}): ${res.stdout}\n${res.stderr}`);
   mkdirSync(join(VIDEOS, sub), { recursive: true });
   copyFileSync(out, join(VIDEOS, sub, `${name}.mp4`));

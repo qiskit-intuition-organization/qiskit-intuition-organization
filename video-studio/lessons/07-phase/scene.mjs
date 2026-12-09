@@ -80,7 +80,7 @@ export default function scene(k) {
     r.line(0, -6, 0, 0, pen({ strokeWidth: 2.4, roughness: 0.4 })) +
     `<circle cx="0" cy="0" r="7" fill="${INK}"/></g></g>`;
   const g1extras =
-    `<g id="b-g1-eqg">${r.arc(C, C, 2 * R, 2 * K * R, 0, PI, false, goldPen({ strokeWidth: 4 }))}${r.arc(C, C, 2 * R, 2 * K * R, PI, 2 * PI, false, goldPen({ strokeWidth: 3, stroke: "rgba(217,180,99,0.45)" }))}</g>` +
+    `<g id="b-g1-eqg">${r.arc(C, C, 2 * R, 2 * K * R, 0, PI, false, goldPen({ strokeWidth: 4 }))}${r.arc(C, C, 2 * R, 2 * K * R, PI, 2 * PI, false, goldPen({ strokeWidth: 3, stroke: "rgba(0,255,110,0.45)" }))}</g>` +
     `<g id="b-g1-merA">${merid(PH_A, goldPen({ strokeWidth: 3 }))}</g><g id="b-g1-merB">${merid(PH_B, goldPen({ strokeWidth: 3 }))}</g>` +
     `<g id="b-g1-brk"><path id="b-g1-brA" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path id="b-g1-brB" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/></g>` +
     `<g id="b-g1-pins">${house("b-g1-pinA")}${house("b-g1-pinB")}</g>`;

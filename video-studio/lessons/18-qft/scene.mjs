@@ -546,7 +546,7 @@ export default function scene(k) {
     [0, 2].forEach((i) => draw("#b-ring" + i, T.peaks10 + 0.1 * i, 0.4));
     write("#b-lenA", T.put, 0.45);
     write("#b-lenB", T.put + 0.35, 0.45);
-    tl.fromTo(["#b-hs2", "#b-hd2", "#b-out2"], { filter: "drop-shadow(0 0 0px rgba(217,180,99,0))" }, { filter: "drop-shadow(0 0 14px rgba(217,180,99,1))", duration: 0.25, yoyo: true, repeat: 1 }, T.put + 0.1);
+    tl.fromTo(["#b-hs2", "#b-hd2", "#b-out2"], { filter: "drop-shadow(0 0 0px rgba(0,255,110,0))" }, { filter: "drop-shadow(0 0 14px rgba(0,255,110,1))", duration: 0.25, yoyo: true, repeat: 1 }, T.put + 0.1);
     draw("#b-ear2", T.hears, 0.6);
     tl.to(["#b-rhythm", "#b-rhyL"], { color: GOLD, duration: 0.3 }, T.rhythm10);
     blurOut("#b-sm", T.l11);

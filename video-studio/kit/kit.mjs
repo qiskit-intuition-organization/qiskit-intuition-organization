@@ -5,7 +5,7 @@ import rough from "roughjs";
 import { GLYPHS, hand } from "./glyphs.mjs";
 
 export const INK = "#e8e8e8";
-export const GOLD = "#d9b463";
+export const GOLD = "#00ff6e"; // The Quantum Economy green (was gold #d9b463); the name stays for the scenes
 export const GROUND = "#17191c";
 export const DIM = "rgba(232,232,232,0.28)";
 

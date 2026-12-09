@@ -9,7 +9,7 @@ One short hand-drawn explainer per lesson (about 70 to 100 s), in 16:9 and a pho
   leading into the next. No pauses, no lists read aloud, no textbook phrasing.
 - **Captions, script and voice match word for word.** Captions are generated from the script, so
   just write good spoken English.
-- Hand-drawn look: #e8e8e8 ink and gold #d9b463 on #17191c, Caveat handwriting, TASA Orbiter titles.
+- Hand-drawn look: #e8e8e8 ink and green #00ff6e (`GOLD` in kit.mjs) on #17191c, Caveat handwriting, TASA Orbiter titles.
 - **No em dashes or en dashes anywhere.** The build fails on them.
 
 ## Look at the pilot first
