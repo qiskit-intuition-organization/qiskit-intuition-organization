@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const INK = "#e8e8e8";
-const GOLD = "#d9b463";
+const GOLD = "#00ff6e"; // The Quantum Economy green (was gold #d9b463)
 const GROUND = "#17191c";
 const gen = rough.generator();
 let seedCounter = 11;

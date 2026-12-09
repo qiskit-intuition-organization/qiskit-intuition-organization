@@ -59,9 +59,9 @@ voice or script: `node kit/build.mjs lessons/NN-id`, then `node kit/render.mjs l
 (`web/public/sketches/NN-id.webp`) is recoloured from the old one, gold share swapped for green.
 | Lessons | Green state |
 |---|---|
-| 01 to 04 | Rebuilt, rendered and on the site (PR #66) |
-| 05, 07 to 22 | Still gold: rebuild, render, export, recolour the sketch |
-| 06 (pilot) | Still gold: its own generator in `pilot/tools/build.mjs` has the gold hard-coded; its renders live only on Dhruv's Mac |
+| 01 to 04 | Green: rebuilt, rendered, on the site (PR #66) |
+| 05, 07 to 22 | Green: rebuilt and rendered 2026-12-09, shipped in the follow-up PR with all 18 sketches |
+| 06 (pilot) | Green: the built pilot project in `~/Downloads/Qiskit Intuition/Qiskit Intuition - video pilot/` was copied, `#d9b463` swapped for `#00ff6e` in its built HTML, and rendered. Both cuts now sit in `Videos/` here, so `export-web.mjs` no longer needs the pilot folder. `pilot/tools/build.mjs` uses the green too |
 
 - Renders of 01 to 05 and 07 are on Dhruv's Mac in `video-studio/Videos/16x9` and
   `Videos/Phone 9x16` (git-ignored). `node kit/render.mjs lessons/NN-id` remakes them.
