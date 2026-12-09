@@ -17,6 +17,10 @@ dependencies = [
     "email-validator>=2.3.0,<3.0.0",
     "SQLAlchemy>=2.0.0,<3.0.0",
     "sqlalchemy-libsql==0.2.0",
+    # Runs learner code in a Vercel Sandbox microVM on Vercel (backend/core/vercel_sandbox.py).
+    "vercel-sandbox>=1.3.0,<2.0.0",
+    # Checks the request's OIDC token before the SDK may sign in with it.
+    "vercel-oidc[verify]>=0.12.0,<1.0.0",
 ]
 
 # Kept out of the Vercel bundle: every MB here is installed on each cold start,
