@@ -5,7 +5,7 @@
 **▶ [Open the course](https://learn.thequantumeconomy.com)** · free · no sign-up needed · laptop, tablet or phone
 
 <p align="center">
-  <img src="docs/images/lesson-video.webp" alt="Lesson 11, Entanglement: the six lesson stages above a hand-drawn explainer video of two stick-figure dancers circled in gold, labelled 'belongs to the pair'." width="78%">
+  <img src="docs/images/lesson-video.webp" alt="Lesson 11, Entanglement: the six lesson stages above a hand-drawn explainer video of two stick-figure dancers circled in green, labelled 'belongs to the pair'." width="78%">
   &nbsp;
   <img src="docs/images/lesson-phone.webp" alt="The same lesson on a phone, with the stage buttons wrapped above the explainer video." width="17%">
 </p>
