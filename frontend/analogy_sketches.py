@@ -5,7 +5,7 @@ tests/test_analogy_sketches.py checks every file exists at that size.
 """
 
 SKETCHES = {
-    'why-quantum': ('01-why-quantum', 'Chalk sketch of straight waves reaching a harbour wall with gaps, spreading out as overlapping ripples, with calm spots marked as gold dots along the beach.', 840, 441),
+    'why-quantum': ('01-why-quantum', 'Chalk sketch of straight waves reaching a harbour wall with gaps, spreading out as overlapping ripples, with calm spots marked as green dots along the beach.', 840, 441),
     'qubit': ('02-qubit', 'A chalk weathervane with N at the top and S at the bottom, its arrow pointing between them, and a bubble asking \"north or south?\".', 840, 643),
     'flip': ('03-flip', 'A chalk sketch of a pancake in a frying pan under an X gate box, with the pancake\'s top side marked and a note reading "flips: 2, back to the start".', 840, 395),
     'measurement': ('04-measurement', "A chalk sketch of a crowd of 1,000 stick-figure voters next to a ballot box labelled poll, with a bar chart asking 'winner?' showing A at 58% and B at 42%.", 840, 339),
