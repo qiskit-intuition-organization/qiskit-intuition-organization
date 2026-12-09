@@ -1389,7 +1389,7 @@
         "breaks": "Longitude is printed on every map. Phase can't be read off directly: only interference reveals a relative phase, and multiplying the whole state by one phase (a global phase) doesn't move the arrow and changes nothing.",
         "sketch": {
           "src": "/sketches/07-phase.webp",
-          "alt": "A chalk globe with two little houses on the same dashed line of latitude, an equals sign between them, and two yellow meridians labelled 'longitude' showing they sit at different longitudes.",
+          "alt": "A chalk globe with two little houses on the same dashed line of latitude, an equals sign between them, and two green meridians labelled 'longitude' showing they sit at different longitudes.",
           "width": 769,
           "height": 740
         }
@@ -1599,7 +1599,7 @@
         "breaks": "Headphones cancel sound in the air. Here what cancels are amplitudes (numbers attached to outcomes), and the probability that vanishes from one outcome reappears on the other.",
         "sketch": {
           "src": "/sketches/08-interference.webp",
-          "alt": "A chalk sketch of headphones beside a white \"noise\" wave and a gold \"mirror image\" wave that dips wherever the noise wave rises.",
+          "alt": "A chalk sketch of headphones beside a white \"noise\" wave and a green \"mirror image\" wave that dips wherever the noise wave rises.",
           "width": 840,
           "height": 235
         }
@@ -2022,7 +2022,7 @@
         "breaks": "A lock is set to exactly one combination. n qubits carry an amplitude for every combination at once, yet a measurement still shows you only one.",
         "sketch": {
           "src": "/sketches/10-registers.webp",
-          "alt": "A chalk sketch of a combination lock with ten wheels, each set to 0 or 1, with 2 × 2 × … × 2 written underneath and the total 1,024 in gold.",
+          "alt": "A chalk sketch of a combination lock with ten wheels, each set to 0 or 1, with 2 × 2 × … × 2 written underneath and the total 1,024 in green.",
           "width": 840,
           "height": 259
         }
@@ -2231,7 +2231,7 @@
         "breaks": "Dancers follow steps written in advance. Experiments (Bell tests) show entangled qubits can't be carrying pre-written answers, and neither one can be used to send the other a message.",
         "sketch": {
           "src": "/sketches/11-entanglement.webp",
-          "alt": "Two stick-figure dancers on a stage, holding hands, with a dotted line joining their feet. A gold ring circles the pair under a box of shared dance notes, labelled \"belongs to the pair\".",
+          "alt": "Two stick-figure dancers on a stage, holding hands, with a dotted line joining their feet. A green ring circles the pair under a box of shared dance notes, labelled \"belongs to the pair\".",
           "width": 840,
           "height": 413
         }
@@ -2463,7 +2463,7 @@
         "breaks": "Grey paper looks grey to anyone. A qubit's shade can't be seen at all, and that's exactly why a working copier would be so powerful, and why it can't exist.",
         "sketch": {
           "src": "/sketches/12-no-cloning.webp",
-          "alt": "A chalk sketch of an eye looking down at two white pages tied together with a gold string bow.",
+          "alt": "A chalk sketch of an eye looking down at two white pages tied together with a green string bow.",
           "width": 610,
           "height": 547
         }
@@ -3548,7 +3548,7 @@
         "breaks": "A swing gains energy. Grover's state never grows: total probability stays 1, and the answer's share rises only because every other answer's share falls.",
         "sketch": {
           "src": "/sketches/17-grover.webp",
-          "alt": "A chalk sketch of a stick figure on a swing hanging from an A-frame, swung high to one side above a dotted yellow arc that traces its path.",
+          "alt": "A chalk sketch of a stick figure on a swing hanging from an A-frame, swung high to one side above a dotted green arc that traces its path.",
           "width": 756,
           "height": 660
         }
