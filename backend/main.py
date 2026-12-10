@@ -39,7 +39,7 @@ ALLOWED_ORIGINS = [
     "http://127.0.0.1:3000",
     "http://localhost:8501",
     "http://127.0.0.1:8501",
-    "https://qiskit-intuition-organization.vercel.app/"
+    "https://qiskit-intuition-organization.vercel.app",
 ]
 
 extra_origins = [
@@ -51,7 +51,6 @@ extra_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS + extra_origins,
-    allow_origin_regex=r"https://.*\.hf\.space",
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
