@@ -278,8 +278,14 @@ def signup(req: SignupRequest, response: Response, request: Request):
 
 
 @router.post("/login")
-def login(req: LoginRequest, response: Response):
-    throttle("login", req.email)
+def login(req: LoginRequest, response: Response, request: Request):
+    # Keyed on the email and the learner's address, so a stranger's guesses
+    # cannot lock the owner out. The looser caps stop one address spraying many
+    # emails and many addresses guessing one password.
+    address = client_address(request)
+    throttle("login-address", address, maximum=100)
+    throttle("login", req.email + "|" + address)
+    throttle("login-email", req.email, maximum=100)
     with database() as conn:
         user = conn.scalar(select(User).where(User.email == req.email))
     valid = password_matches(req.password, user.password_hash if user else DUMMY_HASH)
