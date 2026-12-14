@@ -421,3 +421,21 @@ def test_a_faked_learner_address_without_the_proxy_key_is_ignored(client, monkey
     ]
 
     assert codes[-1] == 429  # Rotating the header does not reset the limit.
+
+
+def test_a_stranger_cannot_lock_a_learner_out_of_login(client, monkeypatch):
+    # The login limit used to count every attempt on an email from anyone, so a
+    # stranger's wrong guesses locked the owner out too.
+    monkeypatch.setenv("FEEDBACK_PROXY_KEY", PROXY_KEY)
+    signup(client)
+
+    def attempt(ip, password):
+        return client.post(
+            "/auth/login",
+            json={"email": "alice@example.com", "password": password},
+            headers={"X-Learner-IP": ip, "X-Feedback-Proxy-Key": PROXY_KEY},
+        ).status_code
+
+    stranger = [attempt("203.0.113.7", "wrong-guess") for _ in range(11)]
+    assert stranger[-1] == 429
+    assert attempt("198.51.100.2", PASSWORD) == 200

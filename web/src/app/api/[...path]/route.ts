@@ -30,6 +30,7 @@ const paths = new Set([
 const learnerAddressRoutes = new Set([
   "feedback",
   "auth/signup",
+  "auth/login",
   "auth/reset-password",
 ]);
 // Public certificate lookups; the backend decides whether the ID exists.
