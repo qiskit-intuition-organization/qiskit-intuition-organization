@@ -305,6 +305,14 @@ def test_seccomp_stops_sockets_and_forks_but_not_threads_without_the_audit_hook(
         ("open", ("/tmp/x.py", "w", 577)),
         ("os.remove", ("/tmp/x.py", -1)),
         ("os.rename", ("scratch.txt", "/tmp/x.py", -1, -1)),
+        # Native modules that reach C, files or processes without audit events.
+        ("import", ("_cffi_backend", None, [], [], [])),
+        ("import", ("cffi", None, [], [], [])),
+        ("import", ("_posixsubprocess", None, [], [], [])),
+        ("import", ("_sqlite3", None, [], [], [])),
+        ("import", ("libsql_experimental", None, [], [], [])),
+        ("sqlite3.connect", ("/tmp/other.db",)),
+        ("sqlite3.load_extension", (None, "/tmp/evil.so")),
     ],
 )
 def test_guard_refuses_dangerous_events(tmp_path, event, args):

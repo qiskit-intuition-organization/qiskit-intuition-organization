@@ -5,7 +5,7 @@ import sys
 import pytest
 
 from backend.core import notebook_engine
-from backend.core.notebook_engine import _child_env, execute_notebook_code
+from backend.core.notebook_engine import _child_env, execute_notebook_code, validate_code_safety
 
 
 def test_simple_execution():
@@ -199,3 +199,45 @@ def test_library_helpers_that_exec_strings_are_blocked(code):
     result = execute_notebook_code(code)
     assert result["success"] is False
     assert "Security Restriction" in result["error"]
+
+
+@pytest.mark.parametrize("code", [
+    # A positional class pattern reads attributes named only in the class's
+    # __match_args__, which the AST check never sees.
+    "class C:\n    pass\nmatch 1:\n    case C(x):\n        pass\n",
+    "match [1]:\n    case [int(x)]:\n        pass\n",
+    # register() makes any object match a class pattern it was not built for.
+    "import collections.abc\ncollections.abc.Iterator.register(int)\n",
+])
+def test_class_patterns_that_hide_attribute_reads_are_blocked(code):
+    assert "Security Restriction" in (validate_code_safety(code) or "")
+
+
+def test_plain_match_statements_still_work():
+    code = "match 2:\n    case 1:\n        print('one')\n    case _:\n        print('other')\n"
+    assert validate_code_safety(code) is None
+
+
+
+@pytest.mark.parametrize("code", [
+    # Helpers that eval a string or import a module the learner wrote.
+    "import typing\ntyping.ForwardRef('1').evaluate()\n",
+    "from matplotlib import cbook\ncbook.to_filehandle('m.py', 'w')\n",
+    "import matplotlib.pyplot as plt\nplt.switch_backend('module://m')\n",
+    "from matplotlib.ticker import StrMethodFormatter\n",
+])
+def test_helpers_that_eval_or_import_learner_strings_are_blocked(code):
+    assert "Security Restriction" in (validate_code_safety(code) or "")
+
+
+def test_worker_never_imports_from_its_writable_folder(monkeypatch):
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        raise notebook_engine.subprocess.TimeoutExpired(cmd, 1)
+
+    monkeypatch.setattr(notebook_engine.subprocess, "run", fake_run)
+    notebook_engine._run_in_worker("print(1)", timeout=1)
+    # -P keeps the worker's cwd (which learner code can write) off sys.path.
+    assert seen["cmd"][1] == "-P"
