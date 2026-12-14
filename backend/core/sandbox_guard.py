@@ -46,7 +46,13 @@ BLOCKED_EVENT_PREFIXES = (
     "subprocess.", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork",
     "os.forkpty", "os.kill", "os.killpg", "os.startfile", "pty.", "socket.", "ctypes.",
     "os.symlink", "os.link", "os.chdir", "os.chroot", "os.fchdir", "_winapi.",
+    # sqlite3 opens database files in C, without an "open" event.
+    "sqlite3.",
 )
+# Native modules that call C, open files or start programs without raising the
+# events above (cffi reaches libc directly; a fresh _posixsubprocess brings back
+# the fork_exec that lock_down_process removed).
+BLOCKED_IMPORTS = ("_cffi_backend", "cffi", "_posixsubprocess", "_sqlite3", "sqlite3", "libsql_experimental")
 FUNCTION_INTERNALS = ("__code__", "__defaults__", "__kwdefaults__")
 # Events whose first argument is a path that is opened or listed.
 READ_PATH_EVENTS = ("open", "os.listdir", "os.scandir")
@@ -157,6 +163,7 @@ def build_guard(writable_dirs, cwd=None, readable_dirs=None):
         _identities([*writable_dirs, *readable_dirs]),
         DATABASE_SUFFIXES,
         _identities(SAFE_SYSTEM_TREES),
+        BLOCKED_IMPORTS,
     )
 
     def guard(event, args, _settings=settings, _as_text=as_text, _prefixes=prefixes,
@@ -164,7 +171,7 @@ def build_guard(writable_dirs, cwd=None, readable_dirs=None):
               _tuple=tuple, _range=range, _stat=os.stat, _error=PermissionError):
         (writable, cwd, denied, filesystems, devices, blocked, internals,
          read_events, change_events, write_flags, shared_temp, worker_prefix,
-         readable, databases, safe_trees) = _settings
+         readable, databases, safe_trees, blocked_imports) = _settings
 
         def within(text, roots):
             steps = _prefixes(text, cwd)
@@ -178,6 +185,10 @@ def build_guard(writable_dirs, cwd=None, readable_dirs=None):
 
         if event.startswith(blocked):
             raise _error(f"'{event}' is not allowed in the sandbox.")
+        if event == "import":
+            if args and _type(args[0]) is _str and args[0].split(".")[0] in blocked_imports:
+                raise _error(f"Importing '{args[0]}' is not allowed in the sandbox.")
+            return
         if event == "object.__setattr__":
             # Libraries set __defaults__ legitimately (namedtuple does), so only
             # the guard's own functions are protected, plus __code__ everywhere.

@@ -125,6 +125,11 @@ BLOCKED_ATTRS = {
     # attributes from names chosen at run time, out of reach of this check.
     "singledispatch", "singledispatchmethod", "update_wrapper", "wraps",
     "make_dataclass", "new_class",
+    # ABC registration makes any object match a class pattern or isinstance check.
+    "register",
+    # These eval a string, or write and import a module, out of reach of this check.
+    "evaluate", "evaluate_forward_ref", "annotationlib", "to_filehandle",
+    "open_file_cm", "switch_backend", "StrMethodFormatter",
     # numpy.testing.measure() exec()s a string in the caller's namespace, which
     # skips every check above; f2py compiles and loads native code.
     "testing", "rundocs", "f2py", "distutils",
@@ -279,6 +284,9 @@ def _definition_violation(node) -> str | None:
         if node.arg and node.arg.startswith("__") and node.arg not in ALLOWED_DUNDERS:
             return f"Security Restriction: Name '{node.arg}' is prohibited in the sandbox."
     elif isinstance(node, ast.MatchClass):
+        # case C(x) reads whatever attribute C.__match_args__ names, unseen here.
+        if node.patterns:
+            return "Security Restriction: Positional class patterns such as 'case C(x)' are not available in the sandbox; use 'case C(name=x)'."
         # case object(name=x) reads obj.name: judge it as an attribute.
         for attr in node.kwd_attrs:
             if _blocked_name(attr) or (_is_dunder(attr) and attr not in ALLOWED_DUNDERS):
@@ -546,7 +554,7 @@ def _run_in_worker(code_string: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -
         with tempfile.TemporaryFile() as stderr_file:
             try:
                 subprocess.run(
-                    [sys.executable, "-m", "backend.core.notebook_engine", result_path, str(timeout)],
+                    [sys.executable, "-P", "-m", "backend.core.notebook_engine", result_path, str(timeout)],
                     input=code_string,
                     text=True,
                     stdout=subprocess.DEVNULL,
