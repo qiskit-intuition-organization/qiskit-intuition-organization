@@ -128,6 +128,10 @@ BLOCKED_ATTRS = {
     # numpy.testing.measure() exec()s a string in the caller's namespace, which
     # skips every check above; f2py compiles and loads native code.
     "testing", "rundocs", "f2py", "distutils",
+    # SimpleNamespace (re-exported by qiskit_aer) and qiskit's from_dict helpers set
+    # attributes named at run time; a numpy __array_interface__ set that way reads
+    # and writes raw memory. psutil changes the server process's priority and limits.
+    "SimpleNamespace", "CircuitHeader", "backend_utils", "from_dict", "psutil",
 }
 # Metaclasses (ABCMeta, NamedTupleMeta, ...) build classes from a dict of names
 # chosen at run time, like a three-argument type().
@@ -290,6 +294,16 @@ def _definition_violation(node) -> str | None:
     return None
 
 
+def _literal_keywords(node) -> bool:
+    """A dict written out with plain text keys, which this check can read.
+
+    Keys built at run time could name a dunder such as __array_interface__.
+    """
+    return isinstance(node, ast.Dict) and all(
+        isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys
+    )
+
+
 def validate_code_safety(code_string: str):
     """Return an error message if the code uses anything outside the sandbox, else None."""
     try:
@@ -320,6 +334,11 @@ def validate_code_safety(code_string: str):
             for kw in node.keywords:
                 if kw.arg in BLOCKED_KEYWORDS:
                     return f"Security Restriction: Writing files ('{kw.arg}=') is prohibited in the sandbox."
+                if kw.arg is None and not _literal_keywords(kw.value):
+                    return (
+                        "Security Restriction: '**' in a call is only available with a dictionary "
+                        "written out in full, for example f(**{'shots': 1024})."
+                    )
         elif isinstance(node, ast.Attribute):
             attr = node.attr
             is_dunder = attr.startswith("__") and attr.endswith("__")

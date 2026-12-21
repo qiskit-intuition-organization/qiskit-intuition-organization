@@ -46,6 +46,7 @@ BLOCKED_EVENT_PREFIXES = (
     "subprocess.", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork",
     "os.forkpty", "os.kill", "os.killpg", "os.startfile", "pty.", "socket.", "ctypes.",
     "os.symlink", "os.link", "os.chdir", "os.chroot", "os.fchdir", "_winapi.",
+    "resource.setrlimit", "resource.prlimit",
 )
 FUNCTION_INTERNALS = ("__code__", "__defaults__", "__kwdefaults__")
 # Events whose first argument is a path that is opened or listed.
