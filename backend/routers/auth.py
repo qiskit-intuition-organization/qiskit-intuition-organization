@@ -427,8 +427,10 @@ def change_password(
 
 
 @router.post("/forgot-password")
-def forgot_password(req: EmailRequest, tasks: BackgroundTasks):
+def forgot_password(req: EmailRequest, request: Request, tasks: BackgroundTasks):
     mail.mail_ready()
+    # Per learner as well as per email: otherwise one caller can mail any number of addresses.
+    throttle("reset-ask", client_address(request), maximum=30)
     throttle("reset", req.email, maximum=3)
     now = int(time.time())
     with database() as conn:
