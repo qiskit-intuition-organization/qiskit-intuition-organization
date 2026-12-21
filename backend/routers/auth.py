@@ -105,10 +105,12 @@ def public_user(user: User) -> dict:
 
 
 def normalize_email(value: str) -> str:
+    # lower(), not casefold(): casefold maps "ß" to "ss" and "ﬁ" to "fi", which
+    # merges different mailboxes, so reset links could reach someone else.
     try:
         return validate_email(
             value.strip(), check_deliverability=False
-        ).normalized.casefold()
+        ).normalized.lower()
     except EmailNotValidError:
         raise ValueError("Enter a valid email address") from None
 

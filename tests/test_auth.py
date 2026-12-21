@@ -222,6 +222,20 @@ def test_reset_is_generic_hashed_single_use_and_revokes_sessions(client):
     assert login(client, NEW_PASSWORD).status_code == 200
 
 
+def test_reset_mail_never_goes_to_a_different_mailbox(client):
+    # casefold() turned "straße" into "strasse", a different domain, so a reset
+    # asked for the ASCII twin was mailed to an address the learner never owned.
+    signup(client, "anna@straße.de")
+    for twin in ["anna@strasse.de", "anna@STRASSE.de"]:
+        assert client.post("/auth/forgot-password", json={"email": twin}).status_code == 200
+    with database() as conn:
+        assert conn.scalars(select(EmailOutbox)).first() is None
+    # Capital letters are still the same mailbox.
+    client.post("/auth/forgot-password", json={"email": "ANNA@straße.de"})
+    with database() as conn:
+        assert [m.recipient for m in conn.scalars(select(EmailOutbox))] == ["anna@straße.de"]
+
+
 def test_expired_reset_and_superseded_link_rejected(client):
     signup(client)
     client.post("/auth/forgot-password", json={"email": "alice@example.com"})
