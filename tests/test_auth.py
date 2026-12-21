@@ -411,6 +411,20 @@ def test_signup_and_reset_limits_are_per_learner_behind_the_web_proxy(client, mo
     assert other_signup.status_code == 201
 
 
+def test_one_caller_cannot_send_unlimited_reset_mail(client, monkeypatch):
+    # The per-email limit alone let one caller mail any number of addresses.
+    monkeypatch.setenv("FEEDBACK_PROXY_KEY", PROXY_KEY)
+
+    def forgot(email, ip):
+        headers = {"X-Learner-IP": ip, "X-Feedback-Proxy-Key": PROXY_KEY}
+        return client.post("/auth/forgot-password", json={"email": email}, headers=headers).status_code
+
+    codes = [forgot(f"someone{n}@example.com", "203.0.113.7") for n in range(31)]
+    assert codes[:30] == [200] * 30
+    assert codes[-1] == 429
+    assert forgot("someone0@example.com", "198.51.100.2") == 200
+
+
 def test_a_faked_learner_address_without_the_proxy_key_is_ignored(client, monkeypatch):
     monkeypatch.setenv("FEEDBACK_PROXY_KEY", PROXY_KEY)
     bogus = {"token": "x" * 40, "new_password": NEW_PASSWORD}
