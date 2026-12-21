@@ -305,6 +305,9 @@ def test_seccomp_stops_sockets_and_forks_but_not_threads_without_the_audit_hook(
         ("open", ("/tmp/x.py", "w", 577)),
         ("os.remove", ("/tmp/x.py", -1)),
         ("os.rename", ("scratch.txt", "/tmp/x.py", -1, -1)),
+        # Resource limits of the server or another worker (weekly audit 2026-12-21).
+        ("resource.setrlimit", (7, (1, 1))),
+        ("resource.prlimit", (1, 7, (1, 1))),
     ],
 )
 def test_guard_refuses_dangerous_events(tmp_path, event, args):
@@ -431,6 +434,19 @@ def test_guard_refuses_path_objects_it_cannot_pin_down(tmp_path):
         "class K:\n    from numpy import __getattr__",
         "import numpy.__config__",
         "from numpy.__config__ import show",
+        # Round five (weekly audit 2026-12-21): a SimpleNamespace re-exported by
+        # qiskit_aer takes a dunder built at run time through **, and numpy then
+        # reads and writes raw memory through its __array_interface__.
+        "from qiskit_aer.backends.backend_utils import SimpleNamespace",
+        "from qiskit_aer.backends import backend_utils",
+        "from qiskit_aer.backends.backend_utils import CircuitHeader",
+        "key = '_' * 2 + 'array_interface' + '_' * 2\nd = dict(**{key: {}})",
+        "kw = {'shots': 10}\nprint(dict(**kw))",
+        "print(dict(**{**{'a': 1}}))",
+        "from qiskit.result import Result\nr = Result.from_dict({})",
+        "from qiskit.result.models import ExperimentResultData\nd = ExperimentResultData.from_dict({})",
+        # psutil reaches the server process (priority, resource limits).
+        "from qiskit_aer.backends.backend_utils import psutil",
     ],
 )
 def test_known_escape_routes_are_blocked_before_running(code):
@@ -453,6 +469,28 @@ def test_classes_cannot_be_built_from_runtime_strings(code):
     result = execute_notebook_code(code)
     assert result["success"] is False
     assert "Security Restriction" in result["error"]
+
+
+def test_a_runtime_dunder_cannot_reach_numpy_through_a_namespace():
+    # The full route from the 2026-12-21 audit, without any blocked name in it
+    # except SimpleNamespace and the ** unpacking.
+    code = (
+        "from qiskit_aer.backends.backend_utils import SimpleNamespace\n"
+        "key = '_' * 2 + 'array_interface' + '_' * 2\n"
+        "ref = np.frombuffer(b'HELLO', dtype=np.uint8)\n"
+        "lo = np.lib.array_utils.byte_bounds(ref)[0]\n"
+        "ns = SimpleNamespace(**{key: {'shape': (5,), 'typestr': '|u1', 'data': (lo, False), 'version': 3}})\n"
+        "print(np.asarray(ns).tolist())\n"
+    )
+    result = execute_notebook_code(code)
+    assert result["success"] is False
+    assert "Security Restriction" in result["error"]
+
+
+def test_keyword_unpacking_of_a_plain_literal_still_works():
+    result = execute_notebook_code("def f(a=0, b=0):\n    return a + b\nprint(f(**{'a': 1, 'b': 2}))")
+    assert result["success"], result["error"]
+    assert result["stdout"].strip() == "3"
 
 
 def test_ordinary_classes_and_type_checks_still_work():
