@@ -1,5 +1,6 @@
 """Course endpoints; reference exercise solutions remain on the server."""
 import logging
+import threading
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -10,6 +11,11 @@ from backend.core.explanation_review import review_explanation
 from backend.routers.certificate import record_pass
 
 router = APIRouter(prefix="/course")
+
+# /course/exercise is anonymous and each check starts sandbox processes, so bound how
+# many run at once (extra requests are turned away instead of queued).
+MAX_CONCURRENT_CHECKS = 2
+_check_slots = threading.BoundedSemaphore(MAX_CONCURRENT_CHECKS)
 
 
 def public_content() -> dict:
@@ -46,7 +52,12 @@ def check_exercise(req: ExerciseRequest, request: Request):
     lesson = require_lesson(req.lesson_id)
     if not lesson.get("code_task"):
         raise HTTPException(status_code=404, detail="Exercise not found")
-    result = check_code_task(req.code, lesson["code_task"])
+    if not _check_slots.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="The exercise checker is busy. Try again in a moment.")
+    try:
+        result = check_code_task(req.code, lesson["code_task"])
+    finally:
+        _check_slots.release()
     # Only this server-side check counts towards a certificate.
     recorded = bool(result.get("passed")) and record_pass(request, lesson["id"])
     return {**result, "recorded": recorded}
